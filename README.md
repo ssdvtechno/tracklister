@@ -29,6 +29,7 @@
 - **Smart Spotify matching.** Several searches per track, scored on title and artist similarity, preferring the right remix or original. Title-only lines are searched with the DJ's name.
 - **Looks beyond Spotify.** Tracks Spotify can't find are searched on **Beatport, Bandcamp, SoundCloud, YouTube, Apple Music and Deezer**, with one-click links to wherever they turn up.
 - **Recovers missed tracks by ISRC.** When Beatport or Deezer has the exact recording, its ISRC code is used to find the same recording on Spotify, so tracks that name search missed still land in the playlist (marked *via Beatport*).
+- **Several sets at once.** Paste several links, one per line, and each set gets its own tab and its own playlist. Review them one by one, then **Create all**.
 - **Review before creating.** Green = found, yellow = check, red = not on Spotify. Pick another version from a list, search by hand, untick tracks, choose public or private.
 - **Mac and Windows**, light and dark mode.
 
@@ -78,6 +79,8 @@ You don't need the Client secret: Tracklister logs in with PKCE, so only the Cli
 4. Open it in Spotify. With Premium, tap **Mix** for DJ-style transitions.
 
 Tracks that aren't in the playlist but were found elsewhere are listed at the end with links, and **Copy missing tracks** copies them (with links) to the clipboard.
+
+**Several sets:** paste one link per line. Each set appears as a tab at the top, with its own track list and playlist name. Use **Create playlist** for the set on screen, or **Create all** to make every ready set's playlist in one go. Sets load two at a time, so a long list takes a little while.
 
 ## Privacy
 

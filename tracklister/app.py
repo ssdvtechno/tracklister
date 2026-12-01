@@ -18,6 +18,8 @@ from .spotify import REDIRECT_URI, Auth, Client, SpotifyError
 log = logging.getLogger(__name__)
 
 URL_RE = re.compile(r"^\s*(https?://|www\.|youtu\.?be|m\.youtube|soundcloud\.com|mixcloud\.com)\S*\s*$", re.I)
+# Several sets can be queued at once (one playlist each); run two at a time to stay under Spotify's rate limit.
+PARALLEL_SETS = 2
 
 
 def _ui_dir() -> Path:
@@ -30,6 +32,7 @@ class Api:
         self.auth = Auth()
         self.sp = Client(self.auth)
         self.jobs: dict[str, dict] = {}
+        self._slots = threading.Semaphore(PARALLEL_SETS)
 
     # ------------------------------------------------------------- account / setup
 
@@ -94,10 +97,15 @@ class Api:
 
     def start(self, text: str) -> str:
         job_id = uuid.uuid4().hex[:8]
-        self.jobs[job_id] = {"phase": "loading", "message": "Starting…", "info": None, "where": "",
+        self.jobs[job_id] = {"phase": "queued", "message": "Waiting for the other sets…", "info": None, "where": "",
                              "tracks": [], "done": 0, "error": None}
-        threading.Thread(target=self._run, args=(job_id, text.strip()), daemon=True).start()
+        threading.Thread(target=self._queued, args=(job_id, text.strip()), daemon=True).start()
         return job_id
+
+    def _queued(self, job_id: str, text: str) -> None:
+        with self._slots:
+            self.jobs[job_id].update(phase="loading", message="Starting…")
+            self._run(job_id, text)
 
     def poll(self, job_id: str) -> dict:
         return self.jobs.get(job_id) or {"phase": "error", "error": "Unknown job"}

@@ -145,6 +145,22 @@ footer .input { flex: 1; min-width: 200px; }
 
 .done { text-align: center; padding: 40px 22px; }
 .done .big { width: 64px; height: 64px; border-radius: 50%; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; margin: 0 auto 14px; }
+/* several sets at once */
+.tabs { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 10px; margin: 0 -2px; scrollbar-width: thin; }
+.tab { display: flex; align-items: center; gap: 8px; flex: none; max-width: 260px; background: var(--panel); border: 1px solid var(--line);
+  border-radius: 10px; padding: 6px 10px 6px 6px; font-size: 13px; color: var(--muted); }
+.tab:hover { border-color: var(--muted); }
+.tab.on { border-color: var(--accent); color: var(--text); background: var(--panel-2); }
+.tab img { width: 44px; height: 25px; object-fit: cover; border-radius: 5px; background: var(--panel-2); flex: none; }
+.tab .tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tab .tc { font-weight: 700; font-variant-numeric: tabular-nums; flex: none; }
+.tab .ok { color: var(--accent); } .tab .bad { color: var(--bad); }
+.tab .spinner { width: 12px; height: 12px; }
+.tab.all { padding-left: 10px; font-weight: 650; }
+.prow { display: flex; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.prow .meta { flex: 1; min-width: 0; }
+.prow .meta b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.prow img { width: 64px; aspect-ratio: 16/9; object-fit: cover; border-radius: 6px; background: var(--panel-2); flex: none; }
 .toast { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); background: var(--text); color: var(--bg);
   padding: 8px 16px; border-radius: 99px; font-weight: 600; font-size: 13px; z-index: 20; }
 
@@ -208,9 +224,9 @@ footer .input { flex: 1; min-width: 200px; }
   <section id="app" class="hidden">
     <div id="start">
       <h1>DJ set → Spotify playlist</h1>
-      <p class="sub">Paste a YouTube, SoundCloud or Mixcloud link. Tracklister finds the tracklist (description, chapters or comments) and matches every song on Spotify.</p>
+      <p class="sub">Paste a YouTube, SoundCloud or Mixcloud link. Tracklister finds the tracklist (description, chapters or comments) and matches every song on Spotify. Paste several links, one per line, to make several playlists at once.</p>
       <div class="drop" id="drop">
-        <textarea class="input" id="src" placeholder="https://www.youtube.com/watch?v=…&#10;&#10;…or paste a tracklist, one track per line (Artist – Title). You can also drop a .txt file here." spellcheck="false"></textarea>
+        <textarea class="input" id="src" placeholder="https://www.youtube.com/watch?v=…&#10;https://soundcloud.com/…   ← one link per line = one playlist each&#10;&#10;…or paste a tracklist, one track per line (Artist – Title). You can also drop a .txt file here." spellcheck="false"></textarea>
       </div>
       <div class="row" style="margin-top:12px">
         <button class="btn primary" id="go">Find tracks</button>
@@ -222,6 +238,8 @@ footer .input { flex: 1; min-width: 200px; }
       </div>
       <div class="err hidden" id="mainErr" style="font-size:14px"></div>
     </div>
+
+    <div id="tabs" class="tabs hidden" role="tablist" aria-label="Sets"></div>
 
     <div id="results" class="hidden">
       <div class="set">
@@ -257,6 +275,7 @@ footer .input { flex: 1; min-width: 200px; }
   <div class="in">
     <input class="input" id="plName" placeholder="Playlist name" maxlength="100">
     <label class="toggle"><input type="checkbox" id="public">Public</label>
+    <button class="btn hidden" id="createAll" disabled>Create all</button>
     <button class="btn primary" id="create" disabled>Create playlist</button>
   </div>
 </footer>
@@ -264,7 +283,11 @@ footer .input { flex: 1; min-width: 200px; }
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-let api, job = null, rows = [], filter = "all", info = null, created = null, where = "", ewBusy = false;
+// One entry per set (several when several links are pasted). `rows` and `filter` belong to the set on screen.
+let api, sets = [], cur = 0, gen = 0, rows = [], filter = "all", lastTabs = "";
+const S = () => sets[cur];
+const URL_LINE = /^(https?:\/\/|www\.|youtu\.?be|m\.youtube|soundcloud\.com|mixcloud\.com)\S*$/i;
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 function show(el, on = true) { (typeof el === "string" ? $(el) : el).classList.toggle("hidden", !on); }
 function toast(msg) {
@@ -320,9 +343,17 @@ $("menu").onclick = async (e) => {
 /* ---------------- input ---------------- */
 function resetMain() {
   show("start"); show("results", false); show("finished", false); show("footer", false); show("status", false); show("mainErr", false);
-  $("go").disabled = false; rows = []; job = null; created = null; filter = "all";
+  show("tabs", false);
+  gen++; sets = []; cur = 0; rows = []; filter = "all"; lastTabs = "";
+  $("go").disabled = false; goLabel();
   $("src").focus();
 }
+function inputs() {
+  const text = $("src").value.trim(), lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  return lines.length > 1 && lines.every((l) => URL_LINE.test(l)) ? [...new Set(lines)] : text ? [text] : [];
+}
+function goLabel() { const n = inputs().length; $("go").textContent = n > 1 ? `Find tracks in ${n} sets` : "Find tracks"; }
+$("src").addEventListener("input", goLabel);
 $("src").addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) go(); });
 $("go").onclick = go;
 const drop = $("drop");
@@ -331,42 +362,103 @@ const drop = $("drop");
 drop.addEventListener("drop", (e) => {
   e.preventDefault();
   const f = e.dataTransfer.files[0];
-  if (f) { f.text().then((t) => $("src").value = t); return; }
-  const txt = e.dataTransfer.getData("text"); if (txt) $("src").value = txt;
+  if (f) { f.text().then((t) => { $("src").value = t; goLabel(); }); return; }
+  const txt = e.dataTransfer.getData("text"); if (txt) { $("src").value = txt; goLabel(); }
 });
 
 async function go() {
-  const text = $("src").value.trim();
-  if (!text) { $("src").focus(); return; }
-  show("mainErr", false); show("status"); $("go").disabled = true; $("barFill").style.width = "0";
-  $("statusMsg").textContent = "Starting…";
-  job = await api.start(text);
-  let shown = false;
-  while (true) {
+  const list = inputs();
+  if (!list.length) { $("src").focus(); return; }
+  const g = ++gen, batch = list.length > 1;
+  show("mainErr", false); $("go").disabled = true; $("barFill").style.width = "0";
+  sets = []; cur = 0; lastTabs = "";
+  for (const src of list) {
+    sets.push({ src, job: await api.start(src), phase: "queued", msg: "Starting…", info: null, where: "", rows: [],
+                name: "", filter: "all", ewBusy: false, error: null, created: null });
+  }
+  if (g !== gen) return;
+  if (batch) { show("start", false); select(0); }
+  else { show("status"); $("statusMsg").textContent = "Starting…"; }
+  await Promise.all(sets.map((s) => follow(s, g)));
+  if (g === gen) $("go").disabled = false;
+}
+
+// Poll one set's job until it is ready for review (or failed).
+async function follow(s, g) {
+  while (g === gen) {
     await sleep(400);
-    const s = await api.poll(job);
-    $("statusMsg").textContent = s.phase === "matching" ? `Matching on Spotify… ${s.done} / ${s.tracks.length}` : s.message;
-    ewBusy = s.phase === "elsewhere";
-    if (s.tracks?.length) $("barFill").style.width = (100 * s.done / s.tracks.length) + "%";
-    if (s.phase === "error") { $("mainErr").textContent = s.error; show("mainErr"); show("status", false); $("go").disabled = false; return; }
-    if (["matching", "elsewhere", "review"].includes(s.phase) && s.info) {
-      if (!shown) { info = s.info; where = s.where; showResults(); shown = true; }
-      merge(s.tracks);
-      if (s.phase === "review") { ewBusy = false; show("status", false); $("go").disabled = false; updateFooter(); return; }
+    const p = await api.poll(s.job);
+    if (g !== gen) return;
+    const first = !s.info && !!p.info && ["matching", "elsewhere", "review"].includes(p.phase);
+    Object.assign(s, { phase: p.phase, ewBusy: p.phase === "elsewhere",
+      msg: p.phase === "matching" ? `Matching on Spotify… ${p.done} / ${p.tracks.length}` : p.message });
+    if (p.phase === "error") s.error = p.error;
+    if (first) Object.assign(s, { info: p.info, where: p.where, name: p.info.title });
+    const changed = s.info ? merge(s, p.tracks) : false;
+
+    if (sets.length === 1 && !s.info) {  // single set: progress stays on the start screen
+      $("statusMsg").textContent = s.msg;
+      if (p.tracks?.length) $("barFill").style.width = (100 * p.done / p.tracks.length) + "%";
+      if (s.error) { $("mainErr").textContent = s.error; show("mainErr"); show("status", false); return; }
+      continue;
     }
+    if (s === S()) {
+      if (first) { show("start", false); show("status", false); select(cur); }
+      else if (!s.info) body();          // waiting or failed: refresh the placeholder
+      else if (changed) render();
+      if (s.error && s.info) toast(s.error);
+    }
+    renderTabs(); updateFooter();
+    if (p.phase === "error" || p.phase === "review") return;
   }
 }
 
-/* ---------------- results ---------------- */
-function showResults() {
-  show("start", false); show("results"); show("footer");
-  $("thumb").src = info.thumbnail || ""; show($("thumb"), !!info.thumbnail);
-  $("setTitle").textContent = info.title;
-  $("plName").value = info.title;
-  $("list").innerHTML = "";
+/* ---------------- sets (tabs) ---------------- */
+function select(k) {
+  if (S()) S().filter = filter;
+  cur = k;
+  const s = S();
+  rows = s ? s.rows : []; filter = s ? s.filter : "all";
+  if (s) $("plName").value = s.name;
+  renderTabs(); body(); scrollTo(0, 0);
 }
-function merge(tracks) {
+// Show the right panel for the set on screen: its tracks, a placeholder, its finished card, or the summary.
+function body() {
+  const s = S();
+  show("tabs", sets.length > 1);
+  $("again").textContent = sets.length > 1 ? "Start over" : "New set";
+  if (!s) { showSummary(); return; }
+  if (s.created) { show("results", false); show("footer", false); showFinished(s); return; }
+  show("finished", false); show("results"); show("footer");
+  const inf = s.info || { title: s.src, thumbnail: null };
+  $("thumb").src = inf.thumbnail || ""; show($("thumb"), !!inf.thumbnail);
+  $("setTitle").textContent = inf.title;
+  if (s.info) { render(); return; }
+  $("filters").innerHTML = ""; $("setSub").textContent = "";
+  $("list").innerHTML = s.error
+    ? `<div class="t"><span></span><span></span><span class="err" style="grid-column:3/-1;margin:0">${esc(s.error)}</span></div>`
+    : `<div class="t"><span></span><span></span><div class="match"><div class="spinner"></div><span class="note">${esc(s.msg)}</span></div></div>`;
+  updateFooter();
+}
+function renderTabs() {
+  if (sets.length < 2) { show("tabs", false); return; }
+  const made = sets.filter((s) => s.created).length;
+  const html = (made ? `<button class="tab all ${cur === -1 ? "on" : ""}" data-tab="-1">✓ ${plural(made, "playlist")}</button>` : "")
+    + sets.map((s, k) => {
+      const st = s.created ? '<span class="tc ok">✓</span>' : s.error ? '<span class="tc bad">!</span>'
+        : s.phase === "review" ? `<span class="tc">${pickedOf(s).length}</span>` : '<div class="spinner"></div>';
+      return `<button class="tab ${k === cur ? "on" : ""}" data-tab="${k}" title="${esc(s.info?.title || s.src)}">
+        ${s.info?.thumbnail ? `<img src="${esc(s.info.thumbnail)}" alt="">` : ""}<span class="tt">${esc(s.info?.title || s.src.replace(/^https?:\/\/(www\.)?/, ""))}</span>${st}</button>`;
+    }).join("");
+  if (html !== lastTabs) { $("tabs").innerHTML = html; lastTabs = html; }  // don't rebuild (and flash images) every poll
+}
+$("tabs").onclick = (e) => { const b = e.target.closest("[data-tab]"); if (b) select(+b.dataset.tab); };
+$("plName").addEventListener("input", () => { if (S()) S().name = $("plName").value; });
+
+/* ---------------- results ---------------- */
+function merge(s, tracks) {
   let changed = false;
+  const rows = s.rows;
   tracks.forEach((t) => {
     const r = rows[t.i];
     if (!r) { rows[t.i] = { ...t, on: t.status === "matched", open: null }; changed = true; }
@@ -378,7 +470,7 @@ function merge(tracks) {
       if (t.rescued && !r.local) Object.assign(r, { status: "matched", pick: t.pick, alternatives: t.alternatives, rescued: t.rescued, on: true });
     }
   });
-  if (changed) render();
+  return changed;
 }
 const ICON = {
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
@@ -393,7 +485,7 @@ function counts() {
   rows.forEach((r) => { c[r.status]++; if (offSpotify(r) && r.elsewhere?.length) c.elsewhere++; }); return c;
 }
 function render() {
-  const c = counts();
+  const c = counts(), { info, where } = S();
   const from = { description: "in the description", chapters: "in the chapters", comments: "in the comments", pasted: "in your list" }[where] || "";
   $("setSub").textContent = [info.uploader, `${rows.length} tracks found ${from}`.trim()].filter(Boolean).join(" · ");
   $("filters").innerHTML = [
@@ -490,32 +582,82 @@ async function runSearch(i) {
 }
 
 /* ---------------- create ---------------- */
-function picked() { return rows.filter((r) => r.on && r.pick).map((r) => r.pick); }
+const pickedOf = (s) => s.rows.filter((r) => r.on && r.pick).map((r) => r.pick);
+const picked = () => (S() ? pickedOf(S()) : []);
+const busyOf = (s) => !s.error && (!s.info || s.phase !== "review" || s.rows.some((r) => r.status === "pending"));
+const readyOf = (s) => !s.created && !s.error && !busyOf(s) && pickedOf(s).length > 0;
 function updateFooter() {
-  const n = picked().length, busy = rows.some((r) => r.status === "pending") || ewBusy;
-  $("create").disabled = !n || busy;
-  $("create").textContent = ewBusy ? "Checking other services…" : busy ? "Matching…"
-    : `Create playlist · ${n} track${n === 1 ? "" : "s"}`;
+  const s = S(); if (!s) return;
+  const n = picked().length, busy = busyOf(s);
+  $("create").disabled = !n || busy || !!s.error;
+  $("create").textContent = s.error ? "Nothing to add" : s.ewBusy ? "Checking other services…" : busy ? "Matching…"
+    : `Create playlist · ${plural(n, "track")}`;
+  show("createAll", sets.length > 1);
+  if (sets.length > 1) {
+    const ready = sets.filter(readyOf).length, waiting = sets.filter((x) => !x.created && busyOf(x)).length;
+    $("createAll").disabled = !ready || waiting > 0;
+    $("createAll").textContent = waiting ? `Create all (${plural(waiting, "set")} still loading)` : `Create all · ${plural(ready, "playlist")}`;
+  }
+}
+async function createOne(s) {
+  const info = s.info;
+  const desc = info.url ? `Tracklist from “${info.title}”${info.uploader ? " by " + info.uploader : ""} – ${info.url} – made with Tracklister` : "Made with Tracklister";
+  const r = await api.create(s.name || info.title, $("public").checked, pickedOf(s), desc);
+  if (r.ok) s.created = r;
+  return r;
 }
 $("create").onclick = async () => {
-  const b = $("create"); b.disabled = true; b.textContent = "Creating…";
-  const desc = info.url ? `Tracklist from “${info.title}”${info.uploader ? " by " + info.uploader : ""} – ${info.url} – made with Tracklister` : "Made with Tracklister";
-  const r = await api.create($("plName").value, $("public").checked, picked(), desc);
+  const b = $("create"), s = S(); b.disabled = true; b.textContent = "Creating…";
+  const r = await createOne(s);
   if (!r.ok) { toast(r.error); updateFooter(); return; }
-  created = r;
-  show("results", false); show("footer", false); show("finished");
-  $("doneTitle").textContent = $("plName").value || "Playlist created";
-  const miss = rows.filter((x) => !(x.on && x.pick)).length;
-  $("doneSub").textContent = `${r.count} tracks added.` + (miss ? ` ${miss} left out (not found or unticked).` : "");
+  renderTabs(); body();
+};
+$("createAll").onclick = async () => {
+  const todo = sets.filter(readyOf);
+  $("create").disabled = $("createAll").disabled = true;
+  for (const [k, s] of todo.entries()) {
+    $("createAll").textContent = `Creating ${k + 1} / ${todo.length}…`;
+    const r = await createOne(s);
+    if (!r.ok) { toast(r.error); break; }  // usually a login/permission problem that would hit every set
+  }
+  select(sets.some((s) => s.created) ? -1 : cur);
+};
+function showFinished(s) {
+  const r = s.created, srows = s.rows;
+  show("finished"); ["openApp", "openWeb"].forEach((id) => show(id));
+  $("doneTitle").textContent = s.name || s.info.title || "Playlist created";
+  const miss = srows.filter((x) => !(x.on && x.pick)).length;
+  $("doneSub").textContent = `${plural(r.count, "track")} added.` + (miss ? ` ${miss} left out (not found or unticked).` : "");
   show("copyMissing", miss > 0);
-  const off = rows.filter((x) => !(x.on && x.pick) && x.elsewhere?.length);
+  const off = srows.filter((x) => !(x.on && x.pick) && x.elsewhere?.length);
   $("elist").innerHTML = off.length ? `<h2>Not in the playlist, but found elsewhere (${off.length})</h2>`
     + off.map((x) => `<div class="erow"><div><b>${esc(x.display)}</b> <span class="note">${esc(x.timestamp || "")}</span></div>${ewHtml(x)}</div>`).join("") : "";
   show("elist", off.length > 0);
-};
-$("elist").addEventListener("click", (e) => { const b = e.target.closest("[data-open]"); if (b) api.open(b.dataset.open); });
-$("openApp").onclick = () => api.open(created.uri || created.url);
-$("openWeb").onclick = () => api.open(created.url);
+}
+// After "Create all": every playlist on one screen.
+function showSummary() {
+  show("results", false); show("footer", false); show("finished");
+  ["openApp", "openWeb", "copyMissing"].forEach((id) => show(id, false));
+  const made = sets.filter((s) => s.created), failed = sets.filter((s) => s.error).length;
+  const left = sets.length - made.length - failed;
+  $("doneTitle").textContent = `${plural(made.length, "playlist")} created`;
+  $("doneSub").textContent = [
+    left && `${plural(left, "set")} not made yet: open ${left === 1 ? "its tab" : "their tabs"} above to review.`,
+    failed && `${plural(failed, "link")} had no tracklist (marked !).`,
+  ].filter(Boolean).join(" ") || "Open a set's tab for its missing tracks and links.";
+  $("elist").innerHTML = `<h2>Your playlists</h2>` + made.map((s) => `<div class="prow">
+      ${s.info.thumbnail ? `<img src="${esc(s.info.thumbnail)}" alt="">` : ""}
+      <div class="meta"><b>${esc(s.name || s.info.title)}</b><span class="note">${plural(s.created.count, "track")}</span></div>
+      <button class="btn small" data-tab="${sets.indexOf(s)}">Details</button>
+      <button class="btn small primary" data-open="${esc(s.created.uri || s.created.url)}">Open in Spotify</button></div>`).join("");
+  show("elist");
+}
+$("elist").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-open],[data-tab]"); if (!b) return;
+  if (b.dataset.tab !== undefined) select(+b.dataset.tab); else api.open(b.dataset.open);
+});
+$("openApp").onclick = () => api.open(S().created.uri || S().created.url);
+$("openWeb").onclick = () => api.open(S().created.url);
 $("copyMissing").onclick = async () => {
   const txt = rows.filter((x) => !(x.on && x.pick)).map((x) => {
     const best = (x.elsewhere || []).find((h) => h.sure);
