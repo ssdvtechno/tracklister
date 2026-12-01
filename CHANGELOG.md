@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- New, simpler app icon: a green record on a dark background.
+
 ## 1.0.0 — 2026-11-14
 
 First release.
