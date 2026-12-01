@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.0.2 — 2026-12-02
 
 - Make several playlists at once: paste several set links, one per line. Each set gets its own tab, track list and playlist name, and **Create all** makes them in one go. Sets load two at a time to stay under Spotify's rate limit.
 
